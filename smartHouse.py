@@ -250,7 +250,7 @@ if __name__ == "__main__":
         hub.catat_log(f"Tambah perangkat ditolak: {e}")
 
     # Aturan 5: format jadwal timer, ditangkap lewat base exception SmartHomeError.
-    for jadwal in ["26:00", "7:30", ""]:
+    for jadwal in ["26:00", "07:30", ""]:
         try:
             CCTVPintar("C02", "CCTV Belakang", jadwal)
         except SmartHomeError as e:

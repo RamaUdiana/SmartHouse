@@ -209,7 +209,7 @@ if __name__ == "__main__":
     r_tamu.tambah_perangkat(ac1)
     r_tamu.tambah_perangkat(cctv1)
 
-    hub.kontrol_perangkat(lampu1, True)
+    hub.kontrol_perangkat(lampu1, False)
     hub.kontrol_perangkat(ac1, True)
     cctv1.mulai_rekam()
 
@@ -250,7 +250,7 @@ if __name__ == "__main__":
         hub.catat_log(f"Tambah perangkat ditolak: {e}")
 
     # Aturan 5: format jadwal timer, ditangkap lewat base exception SmartHomeError.
-    for jadwal in ["25:00", "7:30", ""]:
+    for jadwal in ["26:00", "7:30", ""]:
         try:
             CCTVPintar("C02", "CCTV Belakang", jadwal)
         except SmartHomeError as e:

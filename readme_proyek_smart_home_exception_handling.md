@@ -1,4 +1,4 @@
-# Sistem Smart Home — Pengembangan Exception Handling (Python OOP)
+# Sistem Smart Home: Pengembangan Exception Handling (Python OOP)
 
 Pengembangan proyek Ujian Tengah Semester (UTS) Pemrograman Berorientasi Objek dengan studi kasus **Sistem Smart Home** melalui penambahan mekanisme *exception handling* (penanganan pengecualian) menggunakan *custom exception*.
 
@@ -211,13 +211,27 @@ Perbaikan pendukung:
 
 ```text
 SmartHouse/
-├── exceptions.py   # Hierarki custom exception
-└── smartHouse.py   # Kelas domain + program utama (demo try/except)
+├── exceptions.py    # Hierarki custom exception
+├── init_db.py       # Model ORM SQLAlchemy + repository MySQL
+├── smartHouse.py    # Kelas domain (OOP) + service layer
+├── main.py          # Demo showcase CRUD & exception, baris per baris
+├── Tui.py           # Antarmuka terminal (TUI) Rich + Textual
+├── requirements.txt # Dependensi: SQLAlchemy, PyMySQL, Rich, Textual
+└── readme_proyek_smart_home_exception_handling.md
 ```
 
+Instalasi dan menjalankan:
+
 ```bash
-python smartHouse.py
+python3 -m venv .venv
+source .venv/bin/activate       # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+
+python main.py   # demo showcase (mereset database smarthome_demo)
+python Tui.py    # TUI interaktif (database smarthome)
 ```
+
+Koneksi MySQL dibaca dari environment variable `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT`, dan `DB_NAME`. Nilai defaultnya ada di `init_db.py`.
 
 ## 5. Contoh Penanganan di Program Utama
 
@@ -249,3 +263,93 @@ Cuplikan output:
 [JadwalTimerTidakValidError] Jadwal '7:30' tidak valid (wajib format HH:MM, 00:00-23:59)
 [JadwalTimerTidakValidError] Jadwal '' tidak valid (wajib format HH:MM, 00:00-23:59)
 ```
+
+## 6. Antarmuka Terminal (TUI) dengan Rich + Textual
+
+Selain `main.py` yang mencetak demo baris per baris, proyek ini punya antarmuka terminal layar penuh di `Tui.py`. **Rich** dipakai untuk merender teks berwarna dan tabel, **Textual** dipakai untuk mengelola layar, widget, dan navigasi keyboard. Lapisan database sudah bermigrasi ke MySQL, sehingga TUI langsung memakai `SmartHomeServices` yang baru.
+
+TUI tidak menduplikasi logika bisnis. Semua aksi memanggil `SmartHomeServices` yang sama seperti `main.py`, jadi validasi, custom exception, dan penyimpanan ke MySQL tetap satu jalur.
+
+### Arsitektur singkat
+
+| Bagian | Isi |
+| :--- | :--- |
+| `SmartHomeTUI(App)` | Kelas aplikasi: layout, binding tombol, dan state (`_rooms`, `_device_index`, `_selection`) |
+| Panel kiri (`Tree`) | Pohon ruangan dan perangkat, lengkap dengan status ON/OFF dan parameter utama |
+| Panel kanan (`Static`) | Detail item terpilih: ID, nama, jenis, ruangan, status, parameter |
+| Panel log (`RichLog`) | 120 log terakhir dari tabel `log_aktivitas`, ditambah baris merah untuk aksi yang ditolak |
+| Baris status (`Static`) | Database aktif, jumlah ruangan, jumlah perangkat, dan jumlah perangkat yang menyala |
+| Dialog (`ModalScreen`) | `PromptScreen`, `ConfirmScreen`, `ChoiceScreen`, `RoomChoiceScreen`, `DeviceFormScreen` |
+
+### Alur data dan penanganan error
+
+1. `on_mount()` membuat `SmartHomeServices`, menguji koneksi, lalu memuat data awal.
+2. Setiap aksi (tombol keyboard atau dialog) memanggil metode service lewat pembungkus `_aksi()`.
+3. Bila service melempar `SmartHomeError`, pesan ditampilkan sebagai notifikasi dan baris merah di panel log, sedangkan data di database tidak berubah.
+4. Setelah aksi sukses, TUI memuat ulang data dari MySQL, membangun ulang pohon, dan mengembalikan pilihan terakhir.
+5. Bila koneksi MySQL gagal, panel detail menampilkan petunjuk konfigurasi dan seluruh aksi CRUD diblokir sampai data bisa dibaca.
+
+### Cakupan fitur
+
+- Ruangan: buat, ubah nama, dan hapus (perangkat di dalamnya ikut terhapus lewat cascade).
+- Perangkat: tambah 4 jenis, nyalakan/matikan, ubah parameter, pindah ruangan, dan hapus.
+- Parameter mengikuti jenis perangkat:
+  - Lampu: kecerahan 0 sampai 100%.
+  - Lampu tidur: kecerahan tetap 20%.
+  - AC: suhu 16 sampai 30 C.
+  - CCTV: mulai/henti merekam dan jadwal timer `HH:MM`.
+- Log aktivitas: tampil di panel kanan bawah dan bisa dibersihkan dari TUI.
+- Input angka dan format jam divalidasi sebelum dikirim ke service, lalu validasi domain di `smartHouse.py` tetap menjadi penentu akhir.
+
+### Menjalankan TUI
+
+```bash
+source .venv/bin/activate
+python Tui.py                       # database dari env DB_NAME (default: smarthome)
+python Tui.py --db smarthome_demo   # memakai database lain
+python Tui.py --hub "Hub Utama"     # mengganti nama hub
+```
+
+Database harus sudah ada di server MySQL, karena `init_db.py` hanya membuat tabel di dalam database tersebut. Contoh konfigurasi:
+
+```bash
+export DB_USER=smarthome
+export DB_PASSWORD=smarthome123
+export DB_HOST=127.0.0.1
+export DB_PORT=3306
+export DB_NAME=smarthome
+python Tui.py
+```
+
+### Pintasan keyboard
+
+| Tombol | Fungsi |
+| :-: | :--- |
+| `↑` / `↓` | Pindah pilihan pada pohon ruangan/perangkat |
+| `n` | Buat ruangan baru |
+| `e` | Ubah nama ruangan terpilih |
+| `a` | Tambah perangkat ke ruangan terpilih |
+| `t` | Nyalakan atau matikan perangkat |
+| `p` | Atur kecerahan (lampu), suhu (AC), atau aksi CCTV (rekam/timer) |
+| `m` | Pindah perangkat ke ruangan lain |
+| `x` | Hapus ruangan (cascade) atau perangkat |
+| `c` | Bersihkan log aktivitas |
+| `r` | Muat ulang data dari MySQL |
+| `q` | Keluar |
+| `Esc` | Tutup dialog yang sedang terbuka |
+
+### Pengujian yang sudah dilakukan
+
+Pengujian memakai `App.run_test()` dari Textual (headless, tanpa terminal nyata) dengan `Pilot` untuk menekan tombol dan mengisi dialog. Setiap aksi diperiksa sampai ke isi database MySQL.
+
+- 38 asersi alur utama: mounting dan data awal, toggle daya, buat/ubah/hapus ruangan, tambah perangkat, ubah kecerahan, aksi CCTV, pindah perangkat, bersihkan log, keluar, dan skenario koneksi gagal. Semua lolos.
+- 15 asersi kasus tepi: database kosong, lampu tidur, ID perangkat duplikat, parameter bukan angka, nama ruangan duplikat, dan hapus ruangan terakhir. Semua lolos.
+- Uji terminal nyata lewat tmux pada ukuran 120x36 dan 80x24, termasuk dialog yang bisa di-scroll dan keluar dengan kode 0.
+
+Skrip pengujian dijalankan dari direktori sementara (`/tmp`) dan tidak disertakan di repositori. Repositori hanya berisi implementasi TUI, dependensi baru, dan dokumentasi ini.
+
+### Catatan dan batasan
+
+- TUI berjalan di terminal yang mendukung warna. Ukuran minimum yang nyaman sekitar 80x24, sedangkan 100x30 ke atas membuat semua panel terbaca penuh.
+- Panel log menampilkan maksimal 120 baris terakhir supaya tetap ringan.
+- Belum ada autentikasi atau multi-pengguna, sesuai lingkup tugas mata kuliah.

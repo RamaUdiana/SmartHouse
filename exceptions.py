@@ -21,3 +21,17 @@ class PerangkatDuplikatError(SmartHomeError):
 class JadwalTimerTidakValidError(SmartHomeError):
     """Dilempar ketika format jadwal timer tidak sesuai format 24 jam (HH:MM)."""
     pass
+
+
+#exceptions to support crud
+class RuanganTidakValidError(SmartHomeError):
+    """Dilempar ketika nama ruangan kosong atau kurang dari 2 karakter."""
+    pass
+
+class RuanganDuplikatError(SmartHomeError):
+    """Dilempar ketika nama ruangan sudah terdaftar di database."""
+    pass
+
+class DataTidakDitemukanError(SmartHomeError):
+    """Dilempar ketika ruangan atau perangkat yang dicari tidak ditemukan."""
+    pass

@@ -184,12 +184,12 @@ class Ruangan:
 
 #--pengganti class SmartHub--
 class SmartHomeServices:
-    """Service Layer: menghubungkan objek domain OOP dengan Repository SQLite."""
+    """Service Layer: menghubungkan objek domain OOP dengan Repository MySQL."""
 
     def __init__(
         self,
         nama_hub: str = "Hub Utama",
-        db_name: str = "smarthome.db",
+        db_name: str = "smarthome",
     ) -> None:
         self.__nama_hub = nama_hub
         self.__db = DatabaseManager(db_name)
@@ -212,7 +212,7 @@ class SmartHomeServices:
 
     @staticmethod
     def _row_ke_perangkat(row: dict) -> PerangkatPintar:
-        """Mengubah data dict dari SQLite kembali menjadi objek OOP."""
+        """Mengubah data dict dari MySQL kembali menjadi objek OOP."""
         jenis = row["jenis"]
         if jenis == "LampuPintar":
             p: PerangkatPintar = LampuPintar(
@@ -235,7 +235,7 @@ class SmartHomeServices:
 
     @staticmethod
     def _perangkat_ke_dict(p: PerangkatPintar) -> dict:
-        """Mengubah objek OOP menjadi dict agar bisa disimpan ke SQLite."""
+        """Mengubah objek OOP menjadi dict agar bisa disimpan ke MySQL."""
         return {
             "id_perangkat": p.id_perangkat,
             "nama": p.nama,

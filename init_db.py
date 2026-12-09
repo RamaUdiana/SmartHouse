@@ -1,4 +1,18 @@
-import sqlite3
+import os
+from datetime import datetime
+
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    Float,
+    ForeignKey,
+    Integer,
+    String,
+    create_engine,
+    func,
+    select,
+)
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship
 
 from exceptions import (
     DataTidakDitemukanError,
@@ -6,118 +20,174 @@ from exceptions import (
     RuanganDuplikatError,
 )
 
-DB_NAME = "smarthome.db"
+# Konfigurasi koneksi MySQL (bisa diganti lewat environment variable)
+DB_USER = os.getenv("DB_USER", "smarthome")
+DB_PASSWORD = os.getenv("DB_PASSWORD", "smarthome123")
+DB_HOST = os.getenv("DB_HOST", "localhost")
+DB_PORT = os.getenv("DB_PORT", "3306")
+DB_NAME = os.getenv("DB_NAME", "smarthome")
 
 
+# ---------------------------------------------------------
+# MODEL ORM (representasi tabel database)
+# ---------------------------------------------------------
+class Base(DeclarativeBase):
+    pass
+
+
+class RuanganModel(Base):
+    __tablename__ = "ruangan"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    nama_ruangan: Mapped[str] = mapped_column(String(100), unique=True, nullable=False)
+
+    perangkat: Mapped[list["PerangkatModel"]] = relationship(
+        back_populates="ruangan", cascade="all, delete-orphan", passive_deletes=True
+    )
+
+    def to_dict(self) -> dict:
+        return {"id": self.id, "nama_ruangan": self.nama_ruangan}
+
+
+class PerangkatModel(Base):
+    __tablename__ = "perangkat"
+    __table_args__ = (
+        CheckConstraint("jenis IN ('LampuPintar', 'ACPintar', 'CCTVPintar')"),
+        CheckConstraint("aktif IN (0, 1)"),
+        CheckConstraint("kecerahan IS NULL OR kecerahan BETWEEN 0 AND 100"),
+        CheckConstraint("suhu IS NULL OR suhu BETWEEN 16 AND 30"),
+        CheckConstraint("merekam IN (0, 1)"),
+    )
+
+    id_perangkat: Mapped[str] = mapped_column(String(50), primary_key=True)
+    nama: Mapped[str] = mapped_column(String(100), nullable=False)
+    jenis: Mapped[str] = mapped_column(String(20), nullable=False)
+    aktif: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    kecerahan: Mapped[int | None] = mapped_column(Integer)
+    suhu: Mapped[float | None] = mapped_column(Float)
+    jadwal: Mapped[str | None] = mapped_column(String(5))
+    merekam: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    ruangan_id: Mapped[int] = mapped_column(
+        ForeignKey("ruangan.id", ondelete="CASCADE"), nullable=False
+    )
+
+    ruangan: Mapped[RuanganModel] = relationship(back_populates="perangkat")
+
+    def to_dict(self) -> dict:
+        return {
+            "id_perangkat": self.id_perangkat,
+            "nama": self.nama,
+            "jenis": self.jenis,
+            "aktif": self.aktif,
+            "kecerahan": self.kecerahan,
+            "suhu": self.suhu,
+            "jadwal": self.jadwal,
+            "merekam": self.merekam,
+            "ruangan_id": self.ruangan_id,
+            "nama_ruangan": self.ruangan.nama_ruangan,
+        }
+
+
+class LogModel(Base):
+    __tablename__ = "log_aktivitas"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    pesan: Mapped[str] = mapped_column(String(500), nullable=False)
+    waktu: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+# ---------------------------------------------------------
+# DATABASE MANAGER
+# ---------------------------------------------------------
 class DatabaseManager:
-    """Mengelola koneksi SQLite dan pembuatan tabel otomatis."""
+    """Mengelola koneksi MySQL (via SQLAlchemy) dan pembuatan tabel otomatis."""
 
     def __init__(self, db_name: str = DB_NAME) -> None:
         self.db_name = db_name
+        url = f"mysql+pymysql://{DB_USER}:{DB_PASSWORD}@{DB_HOST}:{DB_PORT}/{db_name}"
+        self.engine = create_engine(url, pool_pre_ping=True)
         self.buat_tabel()
 
-    def connect(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(self.db_name)
-        conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA foreign_keys = ON;")
-        return conn
+    def session(self) -> Session:
+        # expire_on_commit=False agar objek tetap bisa dibaca setelah commit
+        return Session(self.engine, expire_on_commit=False)
 
     def buat_tabel(self) -> None:
-        with self.connect() as conn:
-            conn.executescript(
-                """
-                CREATE TABLE IF NOT EXISTS ruangan (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    nama_ruangan TEXT NOT NULL UNIQUE
-                );
+        Base.metadata.create_all(self.engine)
 
-                CREATE TABLE IF NOT EXISTS perangkat (
-                    id_perangkat TEXT PRIMARY KEY,
-                    nama TEXT NOT NULL,
-                    jenis TEXT NOT NULL CHECK (jenis IN ('LampuPintar', 'ACPintar', 'CCTVPintar')),
-                    aktif INTEGER NOT NULL DEFAULT 0 CHECK (aktif IN (0, 1)),
-                    kecerahan INTEGER CHECK (kecerahan IS NULL OR (kecerahan BETWEEN 0 AND 100)),
-                    suhu REAL CHECK (suhu IS NULL OR (suhu BETWEEN 16 AND 30)),
-                    jadwal TEXT,
-                    merekam INTEGER NOT NULL DEFAULT 0 CHECK (merekam IN (0, 1)),
-                    ruangan_id INTEGER NOT NULL,
-                    FOREIGN KEY (ruangan_id) REFERENCES ruangan(id) ON DELETE CASCADE
-                );
-
-                CREATE TABLE IF NOT EXISTS log_aktivitas (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    pesan TEXT NOT NULL,
-                    waktu TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-                );
-                """
-            )
+    def reset(self) -> None:
+        """Hapus lalu buat ulang semua tabel (dipakai untuk demo)."""
+        Base.metadata.drop_all(self.engine)
+        Base.metadata.create_all(self.engine)
 
 
+# ---------------------------------------------------------
+# REPOSITORY
+# ---------------------------------------------------------
 class RuanganRepository:
-    """Operasi CRUD tabel `ruangan` menggunakan parameterized query."""
+    """Operasi CRUD tabel `ruangan` menggunakan ORM."""
 
     def __init__(self, db: DatabaseManager) -> None:
         self._db = db
 
-    def create(self, nama_ruangan: str) -> None:
-        if self.get_by_nama(nama_ruangan) is not None:
-            raise RuanganDuplikatError(f"Ruangan '{nama_ruangan}' sudah terdaftar")
-        with self._db.connect() as conn:
-            conn.execute(
-                "INSERT INTO ruangan (nama_ruangan) VALUES (?)",
-                (nama_ruangan,),
+    def _cari(self, s: Session, nama: str) -> RuanganModel | None:
+        return s.scalar(
+            select(RuanganModel).where(
+                func.lower(RuanganModel.nama_ruangan) == nama.strip().lower()
             )
+        )
+
+    def create(self, nama_ruangan: str) -> None:
+        with self._db.session() as s, s.begin():
+            if self._cari(s, nama_ruangan) is not None:
+                raise RuanganDuplikatError(f"Ruangan '{nama_ruangan}' sudah terdaftar")
+            s.add(RuanganModel(nama_ruangan=nama_ruangan))
 
     def get_all(self) -> list[dict]:
-        with self._db.connect() as conn:
-            rows = conn.execute(
-                "SELECT id, nama_ruangan FROM ruangan ORDER BY id"
-            ).fetchall()
-            return [dict(r) for r in rows]
+        with self._db.session() as s:
+            rows = s.scalars(select(RuanganModel).order_by(RuanganModel.id))
+            return [r.to_dict() for r in rows]
 
     def get_by_nama(self, nama: str) -> dict | None:
-        with self._db.connect() as conn:
-            row = conn.execute(
-                "SELECT id, nama_ruangan FROM ruangan WHERE LOWER(nama_ruangan) = LOWER(?)",
-                (nama.strip(),),
-            ).fetchone()
-            return dict(row) if row else None
+        with self._db.session() as s:
+            r = self._cari(s, nama)
+            return r.to_dict() if r else None
 
     def update_nama(self, nama_lama: str, nama_baru: str) -> None:
-        lama = self.get_by_nama(nama_lama)
-        if lama is None:
-            raise DataTidakDitemukanError(f"Ruangan '{nama_lama}' tidak ditemukan")
+        with self._db.session() as s, s.begin():
+            lama = self._cari(s, nama_lama)
+            if lama is None:
+                raise DataTidakDitemukanError(f"Ruangan '{nama_lama}' tidak ditemukan")
 
-        konflik = self.get_by_nama(nama_baru)
-        if konflik is not None and konflik["id"] != lama["id"]:
-            raise RuanganDuplikatError(f"Ruangan '{nama_baru}' sudah terdaftar")
+            konflik = self._cari(s, nama_baru)
+            if konflik is not None and konflik.id != lama.id:
+                raise RuanganDuplikatError(f"Ruangan '{nama_baru}' sudah terdaftar")
 
-        with self._db.connect() as conn:
-            conn.execute(
-                "UPDATE ruangan SET nama_ruangan = ? WHERE id = ?",
-                (nama_baru, lama["id"]),
-            )
+            lama.nama_ruangan = nama_baru
 
     def delete(self, nama: str) -> int:
-        target = self.get_by_nama(nama)
-        if target is None:
-            raise DataTidakDitemukanError(f"Ruangan '{nama}' tidak ditemukan")
-
-        with self._db.connect() as conn:
-            jumlah = conn.execute(
-                "SELECT COUNT(*) FROM perangkat WHERE ruangan_id = ?",
-                (target["id"],),
-            ).fetchone()[0]
-            conn.execute("DELETE FROM ruangan WHERE id = ?", (target["id"],))
+        with self._db.session() as s, s.begin():
+            target = self._cari(s, nama)
+            if target is None:
+                raise DataTidakDitemukanError(f"Ruangan '{nama}' tidak ditemukan")
+            jumlah = len(target.perangkat)
+            s.delete(target)  # perangkat ikut terhapus (cascade)
         return jumlah
 
 
 class PerangkatRepository:
-    """Operasi CRUD tabel `perangkat` menggunakan parameterized query."""
+    """Operasi CRUD tabel `perangkat` menggunakan ORM."""
 
     def __init__(self, db: DatabaseManager, ruangan_repo: RuanganRepository) -> None:
         self._db = db
         self._ruangan_repo = ruangan_repo
+
+    def _cari(self, s: Session, id_perangkat: str) -> PerangkatModel | None:
+        return s.scalar(
+            select(PerangkatModel).where(
+                func.lower(PerangkatModel.id_perangkat) == id_perangkat.strip().lower()
+            )
+        )
 
     def create(self, nama_ruangan: str, data: dict) -> None:
         ruangan = self._ruangan_repo.get_by_nama(nama_ruangan)
@@ -131,116 +201,75 @@ class PerangkatRepository:
                 f"di ruangan '{eksisting['nama_ruangan']}'"
             )
 
-        with self._db.connect() as conn:
-            conn.execute(
-                """
-                INSERT INTO perangkat
-                (id_perangkat, nama, jenis, aktif, kecerahan, suhu, jadwal, merekam, ruangan_id)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    data["id_perangkat"],
-                    data["nama"],
-                    data["jenis"],
-                    data["aktif"],
-                    data["kecerahan"],
-                    data["suhu"],
-                    data["jadwal"],
-                    data["merekam"],
-                    ruangan["id"],
-                ),
-            )
+        with self._db.session() as s, s.begin():
+            s.add(PerangkatModel(**data, ruangan_id=ruangan["id"]))
 
     def get_by_ruangan_id(self, ruangan_id: int) -> list[dict]:
-        with self._db.connect() as conn:
-            rows = conn.execute(
-                "SELECT * FROM perangkat WHERE ruangan_id = ? ORDER BY id_perangkat",
-                (ruangan_id,),
-            ).fetchall()
-            return [dict(r) for r in rows]
+        with self._db.session() as s:
+            rows = s.scalars(
+                select(PerangkatModel)
+                .where(PerangkatModel.ruangan_id == ruangan_id)
+                .order_by(PerangkatModel.id_perangkat)
+            )
+            return [p.to_dict() for p in rows]
 
     def get_by_id(self, id_perangkat: str) -> dict | None:
-        with self._db.connect() as conn:
-            row = conn.execute(
-                """
-                SELECT p.*, r.nama_ruangan
-                FROM perangkat p
-                JOIN ruangan r ON p.ruangan_id = r.id
-                WHERE LOWER(p.id_perangkat) = LOWER(?)
-                """,
-                (id_perangkat.strip(),),
-            ).fetchone()
-            return dict(row) if row else None
+        with self._db.session() as s:
+            p = self._cari(s, id_perangkat)
+            return p.to_dict() if p else None
 
     def update_state(self, data: dict) -> None:
-        with self._db.connect() as conn:
-            conn.execute(
-                """
-                UPDATE perangkat
-                SET aktif = ?, kecerahan = ?, suhu = ?, jadwal = ?, merekam = ?
-                WHERE LOWER(id_perangkat) = LOWER(?)
-                """,
-                (
-                    data["aktif"],
-                    data["kecerahan"],
-                    data["suhu"],
-                    data["jadwal"],
-                    data["merekam"],
-                    data["id_perangkat"],
-                ),
-            )
+        with self._db.session() as s, s.begin():
+            p = self._cari(s, data["id_perangkat"])
+            if p is None:
+                raise DataTidakDitemukanError(
+                    f"Perangkat '{data['id_perangkat']}' tidak ditemukan"
+                )
+            for kolom in ("aktif", "kecerahan", "suhu", "jadwal", "merekam"):
+                setattr(p, kolom, data[kolom])
 
     def move(self, id_perangkat: str, nama_ruangan_tujuan: str) -> None:
-        if self.get_by_id(id_perangkat) is None:
-            raise DataTidakDitemukanError(f"Perangkat '{id_perangkat}' tidak ditemukan")
-
         tujuan = self._ruangan_repo.get_by_nama(nama_ruangan_tujuan)
-        if tujuan is None:
-            raise DataTidakDitemukanError(
-                f"Ruangan '{nama_ruangan_tujuan}' tidak ditemukan"
-            )
-
-        with self._db.connect() as conn:
-            conn.execute(
-                "UPDATE perangkat SET ruangan_id = ? WHERE LOWER(id_perangkat) = LOWER(?)",
-                (tujuan["id"], id_perangkat.strip()),
-            )
+        with self._db.session() as s, s.begin():
+            p = self._cari(s, id_perangkat)
+            if p is None:
+                raise DataTidakDitemukanError(f"Perangkat '{id_perangkat}' tidak ditemukan")
+            if tujuan is None:
+                raise DataTidakDitemukanError(
+                    f"Ruangan '{nama_ruangan_tujuan}' tidak ditemukan"
+                )
+            p.ruangan_id = tujuan["id"]
 
     def delete(self, id_perangkat: str) -> dict:
-        target = self.get_by_id(id_perangkat)
-        if target is None:
-            raise DataTidakDitemukanError(f"Perangkat '{id_perangkat}' tidak ditemukan")
-
-        with self._db.connect() as conn:
-            conn.execute(
-                "DELETE FROM perangkat WHERE LOWER(id_perangkat) = LOWER(?)",
-                (id_perangkat.strip(),),
-            )
+        with self._db.session() as s, s.begin():
+            p = self._cari(s, id_perangkat)
+            if p is None:
+                raise DataTidakDitemukanError(f"Perangkat '{id_perangkat}' tidak ditemukan")
+            target = p.to_dict()
+            s.delete(p)
         return target
 
 
 class LogRepository:
-    """Operasi CRUD tabel `log_aktivitas` menggunakan parameterized query."""
+    """Operasi CRUD tabel `log_aktivitas` menggunakan ORM."""
 
     def __init__(self, db: DatabaseManager) -> None:
         self._db = db
 
     def create(self, pesan: str) -> None:
-        with self._db.connect() as conn:
-            conn.execute("INSERT INTO log_aktivitas (pesan) VALUES (?)", (pesan,))
+        with self._db.session() as s, s.begin():
+            s.add(LogModel(pesan=pesan))
 
     def get_all(self) -> list[str]:
-        with self._db.connect() as conn:
-            rows = conn.execute(
-                "SELECT waktu, pesan FROM log_aktivitas ORDER BY id"
-            ).fetchall()
-            return [f"[{r['waktu']}] [LOG] {r['pesan']}" for r in rows]
+        with self._db.session() as s:
+            rows = s.scalars(select(LogModel).order_by(LogModel.id))
+            return [f"[{r.waktu}] [LOG] {r.pesan}" for r in rows]
 
     def clear(self) -> None:
-        with self._db.connect() as conn:
-            conn.execute("DELETE FROM log_aktivitas")
+        with self._db.session() as s, s.begin():
+            s.query(LogModel).delete()
 
 
 if __name__ == "__main__":
     DatabaseManager()
-    print(f"Database '{DB_NAME}' dan seluruh tabel berhasil disiapkan.")
+    print(f"Database MySQL '{DB_NAME}' dan seluruh tabel berhasil disiapkan.")

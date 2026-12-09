@@ -10,7 +10,7 @@ from exceptions import (
 )
 from init_db import DatabaseManager
 from smartHouse import PerangkatPintar, SmartHomeServices
-
+      
 DEMO_DB = "smarthome_demo"  # nama database MySQL untuk demo
 
 

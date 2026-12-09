@@ -7,8 +7,16 @@ from exceptions import (
     NilaiParameterTidakValidError,
     PerangkatDuplikatError,
     JadwalTimerTidakValidError,
+    DataTidakDitemukanError,
+    RuanganTidakValidError,
 )
 
+from init_db import (
+    DatabaseManager,
+    LogRepository,
+    PerangkatRepository,
+    RuanganRepository,
+)
 
 class PerangkatPintar(ABC):
     total_perangkat = 0
@@ -28,6 +36,10 @@ class PerangkatPintar(ABC):
     @property
     def id_perangkat(self) -> str:
         return self._id_perangkat
+
+    @property                        
+    def nama(self) -> str:           
+        return self._nama
 
     @property
     def aktif(self) -> bool:
@@ -151,6 +163,10 @@ class Ruangan:
     def nama_ruangan(self) -> str:
         return self.__nama_ruangan
 
+    @property
+    def perangkat_list(self) -> list:
+        return list(self.__perangkat_list)
+
     def tambah_perangkat(self, p: PerangkatPintar) -> None:
         # Operator `in` memakai __eq__, sehingga duplikat dikenali dari ID perangkat.
         if p in self.__perangkat_list:
@@ -166,99 +182,207 @@ class Ruangan:
             teks += f"\n- {p.info()}"
         return teks
 
+#--pengganti class SmartHub--
+class SmartHomeServices:
+    """Service Layer: menghubungkan objek domain OOP dengan Repository SQLite."""
 
-class SmartHub:
-    def __init__(self, nama_hub: str):
+    def __init__(
+        self,
+        nama_hub: str = "Hub Utama",
+        db_name: str = "smarthome.db",
+    ) -> None:
         self.__nama_hub = nama_hub
-        self.__ruangan_list = []
-        self.__log_list = []
+        self.__db = DatabaseManager(db_name)
+        self.__ruangan_repo = RuanganRepository(self.__db)
+        self.__perangkat_repo = PerangkatRepository(self.__db, self.__ruangan_repo)
+        self.__log_repo = LogRepository(self.__db)
 
-    def buat_ruangan(self, nama: str) -> Ruangan:
-        ruang_baru = Ruangan(nama)
-        self.__ruangan_list.append(ruang_baru)
-        self.catat_log(f"Ruangan '{nama}' dibuat di {self.__nama_hub}")
-        return ruang_baru
+    @property
+    def nama_hub(self) -> str:
+        return self.__nama_hub
 
-    def kontrol_perangkat(self, p: PerangkatPintar, nyala: bool) -> None:
-        if nyala:
+    @staticmethod
+    def _validasi_nama_ruangan(nama: str) -> str:
+        bersih = nama.strip() if isinstance(nama, str) else ""
+        if len(bersih) < 2:
+            raise RuanganTidakValidError(
+                f"Nama ruangan {nama!r} tidak valid (wajib string, minimal 2 karakter)"
+            )
+        return bersih
+
+    @staticmethod
+    def _row_ke_perangkat(row: dict) -> PerangkatPintar:
+        """Mengubah data dict dari SQLite kembali menjadi objek OOP."""
+        jenis = row["jenis"]
+        if jenis == "LampuPintar":
+            p: PerangkatPintar = LampuPintar(
+                row["id_perangkat"], row["nama"], row["kecerahan"]
+            )
+        elif jenis == "ACPintar":
+            p = ACPintar(row["id_perangkat"], row["nama"], row["suhu"])
+        elif jenis == "CCTVPintar":
+            p = CCTVPintar(row["id_perangkat"], row["nama"], row["jadwal"])
+            if row["merekam"]:
+                p.mulai_rekam()
+        else:
+            raise SmartHomeError(f"Jenis perangkat '{jenis}' tidak dikenal")
+
+        if row["aktif"]:
             p.nyalakan()
-            aksi = "dinyalakan"
         else:
             p.matikan()
-            aksi = "dimatikan"
-        self.catat_log(f"{p} -> {aksi}")
+        return p
 
-    def catat_log(self, pesan: str) -> None:
-        self.__log_list.append(f"[LOG] {pesan}")
+    @staticmethod
+    def _perangkat_ke_dict(p: PerangkatPintar) -> dict:
+        """Mengubah objek OOP menjadi dict agar bisa disimpan ke SQLite."""
+        return {
+            "id_perangkat": p.id_perangkat,
+            "nama": p.nama,
+            "jenis": type(p).__name__,
+            "aktif": int(p.aktif),
+            "kecerahan": p.kecerahan if isinstance(p, LampuPintar) else None,
+            "suhu": p.suhu if isinstance(p, ACPintar) else None,
+            "jadwal": p._jadwal if isinstance(p, CCTVPintar) else None,
+            "merekam": 1 if (isinstance(p, CCTVPintar) and "Merekam" in p.info()) else 0,
+        }
 
-    def lihat_log(self) -> None:
-        print(f"=== Log {self.__nama_hub} ===")
-        for log in self.__log_list:
-            print(log)
+    # --- CRUD Ruangan ---
+    def buat_ruangan(self, nama: str) -> Ruangan:
+        nama_valid = self._validasi_nama_ruangan(nama)
+        self.__ruangan_repo.create(nama_valid)
+        self.catat_log(f"Ruangan '{nama_valid}' dibuat")
+        return Ruangan(nama_valid)
 
+    def daftar_ruangan(self) -> list[Ruangan]:
+        PerangkatPintar.total_perangkat = 0
+        hasil: list[Ruangan] = []
+        for r_row in self.__ruangan_repo.get_all():
+            ruangan = Ruangan(r_row["nama_ruangan"])
+            for p_row in self.__perangkat_repo.get_by_ruangan_id(r_row["id"]):
+                ruangan.tambah_perangkat(self._row_ke_perangkat(p_row))
+            hasil.append(ruangan)
+        return hasil
 
-if __name__ == "__main__":
-    hub = SmartHub("Hub Utama")
-    r_tamu = hub.buat_ruangan("Ruang Tamu")
+    def ubah_nama_ruangan(self, nama_lama: str, nama_baru: str) -> Ruangan:
+        nama_valid = self._validasi_nama_ruangan(nama_baru)
+        self.__ruangan_repo.update_nama(nama_lama, nama_valid)
+        self.catat_log(f"Ruangan '{nama_lama}' diubah menjadi '{nama_valid}'")
+        return Ruangan(nama_valid)
 
-    lampu1 = LampuPintar.lampu_tidur("L01", "Lampu Sudut")
-    ac1 = ACPintar("AC1", "AC Ruang Tamu", 22)
-    cctv1 = CCTVPintar("C01", "CCTV Depan", "22:00")
+    def hapus_ruangan(self, nama: str) -> Ruangan:
+        jumlah = self.__ruangan_repo.delete(nama)
+        PerangkatPintar.total_perangkat = max(0, PerangkatPintar.total_perangkat - jumlah)
+        self.catat_log(f"Ruangan '{nama}' beserta {jumlah} perangkat dihapus")
+        return Ruangan(nama)
 
-    r_tamu.tambah_perangkat(lampu1)
-    r_tamu.tambah_perangkat(ac1)
-    r_tamu.tambah_perangkat(cctv1)
+    # --- CRUD Perangkat ---
+    def tambah_perangkat(
+        self, nama_ruangan: str, jenis: str, id_p: str, nama: str, nilai_param=None
+    ) -> PerangkatPintar:
+        id_bersih = id_p.strip()
+        nama_bersih = nama.strip() or "Perangkat Tanpa Nama"
 
-    hub.kontrol_perangkat(lampu1, False)
-    hub.kontrol_perangkat(ac1, True)
-    cctv1.mulai_rekam()
+        if jenis == "lampu":
+            perangkat: PerangkatPintar = LampuPintar(id_bersih, nama_bersih, nilai_param)
+        elif jenis == "lampu_tidur":
+            perangkat = LampuPintar.lampu_tidur(id_bersih, nama_bersih)
+        elif jenis == "ac":
+            perangkat = ACPintar(id_bersih, nama_bersih, nilai_param)
+        elif jenis == "cctv":
+            perangkat = CCTVPintar(id_bersih, nama_bersih, nilai_param)
+        else:
+            raise SmartHomeError(f"Jenis perangkat '{jenis}' tidak dikenali")
 
-    print(r_tamu.info_ruangan())
-    print(f"Total Perangkat: {PerangkatPintar.total_perangkat}")
-
-    print("\n=== Pengujian Exception Handling ===")
-
-    # Aturan 1: ID perangkat tidak valid.
-    try:
-        LampuPintar("X", "Lampu Rusak", 50)
-    except IDPerangkatTidakValidError as e:
-        print(f"[ID] {e}")
-        hub.catat_log(f"Gagal membuat perangkat: {e}")
-
-    # Aturan 2: kecerahan di luar rentang; nilai lama tetap dipertahankan.
-    try:
-        lampu1.kecerahan = 150
-    except NilaiParameterTidakValidError as e:
-        print(f"[Parameter] {e} -> kecerahan tetap {lampu1.kecerahan}%")
-        hub.catat_log(f"Ubah kecerahan ditolak: {e}")
-
-    # Aturan 3: suhu di luar rentang; else hanya jalan jika tidak ada exception.
-    try:
-        ac1.suhu = 10
-    except NilaiParameterTidakValidError as e:
-        print(f"[Parameter] {e} -> suhu tetap {ac1.suhu}C")
-        hub.catat_log(f"Ubah suhu ditolak: {e}")
-    else:
-        hub.catat_log(f"Suhu {ac1} diubah")
-
-    # Aturan 4: perangkat duplikat dalam satu ruangan.
-    try:
-        lampu_duplikat = LampuPintar("L01", "Lampu Cadangan", 80)
-        r_tamu.tambah_perangkat(lampu_duplikat)
-    except PerangkatDuplikatError as e:
-        print(f"[Duplikat] {e}")
-        hub.catat_log(f"Tambah perangkat ditolak: {e}")
-
-    # Aturan 5: format jadwal timer, ditangkap lewat base exception SmartHomeError.
-    for jadwal in ["26:00", "07:30", ""]:
         try:
-            CCTVPintar("C02", "CCTV Belakang", jadwal)
-        except SmartHomeError as e:
-            print(f"[{type(e).__name__}] {e}")
-        finally:
-            hub.catat_log(f"Percobaan jadwal {jadwal!r} selesai diproses")
+            self.__perangkat_repo.create(nama_ruangan, self._perangkat_ke_dict(perangkat))
+        except SmartHomeError:
+            PerangkatPintar.total_perangkat = max(0, PerangkatPintar.total_perangkat - 1)
+            raise
 
-    print(f"\n{r_tamu.info_ruangan()}")
-    # lampu_duplikat valid sebagai objek (hanya ditolak oleh ruangan), jadi ikut terhitung.
-    print(f"Total Perangkat: {PerangkatPintar.total_perangkat}\n")
-    hub.lihat_log()
+        self.catat_log(
+            f"Perangkat [{perangkat.id_perangkat}] '{perangkat.nama}' ditambahkan ke '{nama_ruangan}'"
+        )
+        return perangkat
+
+    def cari_perangkat(self, kata_kunci: str) -> list[tuple[Ruangan, PerangkatPintar]]:
+        kunci = kata_kunci.strip().lower()
+        hasil: list[tuple[Ruangan, PerangkatPintar]] = []
+        for r in self.daftar_ruangan():
+            for p in r.perangkat_list:
+                if (
+                    kunci in p.id_perangkat.lower()
+                    or kunci in p.nama.lower()
+                    or kunci in type(p).__name__.lower()
+                ):
+                    hasil.append((r, p))
+        return hasil
+
+    def kontrol_daya(self, id_perangkat: str, nyala: bool) -> PerangkatPintar:
+        row = self.__perangkat_repo.get_by_id(id_perangkat)
+        if row is None:
+            raise DataTidakDitemukanError(f"Perangkat '{id_perangkat}' tidak ditemukan")
+
+        perangkat = self._row_ke_perangkat(row)
+        if nyala:
+            perangkat.nyalakan()
+            aksi = "dinyalakan"
+        else:
+            perangkat.matikan()
+            aksi = "dimatikan"
+
+        self.__perangkat_repo.update_state(self._perangkat_ke_dict(perangkat))
+        self.catat_log(f"{perangkat.info()} -> {aksi}")
+        return perangkat
+
+    def ubah_parameter_perangkat(
+        self, id_perangkat: str, aksi_sub: str, nilai=None
+    ) -> PerangkatPintar:
+        row = self.__perangkat_repo.get_by_id(id_perangkat)
+        if row is None:
+            raise DataTidakDitemukanError(f"Perangkat '{id_perangkat}' tidak ditemukan")
+
+        p = self._row_ke_perangkat(row)
+        if isinstance(p, LampuPintar) and aksi_sub == "kecerahan":
+            p.kecerahan = nilai
+            self.catat_log(f"Kecerahan [{p.id_perangkat}] diubah menjadi {p.kecerahan}%")
+        elif isinstance(p, ACPintar) and aksi_sub == "suhu":
+            p.suhu = nilai
+            self.catat_log(f"Suhu [{p.id_perangkat}] diubah menjadi {p.suhu}C")
+        elif isinstance(p, CCTVPintar):
+            if aksi_sub == "timer":
+                p.atur_timer(nilai)
+                self.catat_log(f"Timer [{p.id_perangkat}] diubah menjadi {nilai}")
+            elif aksi_sub == "mulai_rekam":
+                p.mulai_rekam()
+                self.catat_log(f"CCTV [{p.id_perangkat}] mulai merekam")
+            elif aksi_sub == "henti_rekam":
+                p.henti_rekam()
+                self.catat_log(f"CCTV [{p.id_perangkat}] berhenti merekam")
+        else:
+            raise SmartHomeError("Parameter tidak sesuai dengan jenis perangkat")
+
+        self.__perangkat_repo.update_state(self._perangkat_ke_dict(p))
+        return p
+
+    def pindah_perangkat(self, id_perangkat: str, ruangan_tujuan: str) -> None:
+        self.__perangkat_repo.move(id_perangkat, ruangan_tujuan)
+        self.catat_log(f"Perangkat [{id_perangkat}] dipindahkan ke '{ruangan_tujuan}'")
+
+    def hapus_perangkat(self, id_perangkat: str) -> dict:
+        target = self.__perangkat_repo.delete(id_perangkat)
+        PerangkatPintar.total_perangkat = max(0, PerangkatPintar.total_perangkat - 1)
+        self.catat_log(
+            f"Perangkat [{target['id_perangkat']}] '{target['nama']}' dihapus dari '{target['nama_ruangan']}'"
+        )
+        return target
+
+    # --- Log Aktivitas ---
+    def catat_log(self, pesan: str) -> None:
+        self.__log_repo.create(pesan)
+
+    def daftar_log(self) -> list[str]:
+        return self.__log_repo.get_all()
+
+    def bersihkan_log(self) -> None:
+        self.__log_repo.clear()

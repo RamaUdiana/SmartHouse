@@ -1,5 +1,3 @@
-import os
-
 from exceptions import (
     DataTidakDitemukanError,
     IDPerangkatTidakValidError,
@@ -10,9 +8,10 @@ from exceptions import (
     RuanganTidakValidError,
     SmartHomeError,
 )
+from init_db import DatabaseManager
 from smartHouse import PerangkatPintar, SmartHomeServices
 
-DEMO_DB = "smarthome_demo.db"
+DEMO_DB = "smarthome_demo"  # nama database MySQL untuk demo
 
 
 def tampilkan_semua_ruangan(service: SmartHomeServices) -> None:
@@ -22,12 +21,11 @@ def tampilkan_semua_ruangan(service: SmartHomeServices) -> None:
 
 
 def main() -> None:
-    # Hapus DB demo lama agar skrip bisa dijalankan berulang kali dengan bersih
-    if os.path.exists(DEMO_DB):
-        os.remove(DEMO_DB)
+    # Reset tabel DB demo agar skrip bisa dijalankan berulang kali dengan bersih
+    DatabaseManager(DEMO_DB).reset()
 
     service = SmartHomeServices(nama_hub="Hub Utama", db_name=DEMO_DB)
-    print(f"=== SHOWCASE SISTEM {service.nama_hub.upper()} (SQLITE) ===\n")
+    print(f"=== SHOWCASE SISTEM {service.nama_hub.upper()} (MYSQL) ===\n")
 
     # ---------------------------------------------------------
     # 1. CRUD RUANGAN (Create, Read, Update)
@@ -120,7 +118,7 @@ def main() -> None:
     # ---------------------------------------------------------
     # 7. LOG AKTIVITAS (Read & Clear)
     # ---------------------------------------------------------
-    print("--- 7. RIWAYAT LOG AKTIVITAS DARI SQLITE ---")
+    print("--- 7. RIWAYAT LOG AKTIVITAS DARI MYSQL ---")
     for log in service.daftar_log():
         print(f"  {log}")
 

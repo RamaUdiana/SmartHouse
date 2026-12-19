@@ -1,0 +1,32 @@
+/* =====================================================================
+   Smart Home System 2.0 - Gaya TUI
+   ---------------------------------------------------------------------
+   File ini adalah FONDASI stylesheet: variabel warna & aturan global.
+   Modul lain dimuat berurutan lewat `SmartHomeApp.CSS_PATH`:
+
+     styles.tcss            -> fondasi: variabel warna & aturan global
+     styles/components.tcss -> komponen bersama: tombol, panel
+     styles/start.tcss      -> StartScreen & item menu
+     styles/roomlist.tcss   -> RoomListScreen
+     styles/roomdetail.tcss -> RoomDetailScreen (perangkat, CCTV, log)
+     styles/modals.tcss     -> ModalScreen & seluruh modal
+
+   Seluruh warna memakai token tema dari `PALETTA`
+   (lihat TUI/Start_TUI.py): $bg, $panel, $border,
+   $active, $text, $muted, $on, $off,
+   $danger, dan lainnya.
+   ===================================================================== */
+
+/* ---------- Dasar global ---------- */
+Screen {
+    background: $bg;
+    color: $text;
+}
+
+* {
+    scrollbar-background: $deep;
+    scrollbar-color: $border;
+    scrollbar-color-hover: $active;
+    scrollbar-color-active: $active;
+    scrollbar-corner-color: $deep;
+}

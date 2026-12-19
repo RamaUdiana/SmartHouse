@@ -1,0 +1,104 @@
+/* =====================================================================
+   ModalScreen & seluruh modal (buat/ubah ruangan, tambah/kontrol
+   perangkat, pindah perangkat, konfirmasi).
+   Struktur panel: judul -> body (scroll) -> error -> tombol aksi.
+   ===================================================================== */
+
+ModalScreen {
+    align: center middle;
+    background: $black 70%;
+}
+
+/* ---------- Kerangka panel modal ---------- */
+.modal-panel {
+    width: 68;
+    max-width: 92%;
+    height: auto;
+    max-height: 94%;
+    overflow: hidden;
+    background: $panel;
+    border: double $active;
+    padding: 0 2;
+}
+
+.modal-judul {
+    height: auto;
+    color: $text;
+    text-style: bold;
+    background: $panel;
+    border-bottom: solid $border;
+    padding: 0;
+    margin: 0;
+}
+
+.modal-body {
+    height: auto;
+    overflow-y: auto;
+    overflow-x: hidden;
+    scrollbar-size-vertical: 1;
+}
+
+/* ---------- Isi field & pesan ---------- */
+.modal-label {
+    height: auto;
+    color: $muted;
+    margin-top: 1;
+}
+
+.modal-hint {
+    height: auto;
+    color: $muted;
+}
+
+/* Mockup field statis (pengganti Input/Select aktif) */
+.modal-field-mock {
+    height: 3;
+    background: $deep;
+    border: round $border;
+    color: $text-dim;
+    padding: 0 1;
+    margin-bottom: 1;
+    content-align: left middle;
+}
+
+.modal-peringatan {
+    height: auto;
+    color: $text;
+}
+
+/* ---------- Baris tombol aksi ---------- */
+.modal-tombol {
+    height: auto;
+    margin: 0;
+    background: $panel;
+    padding-top: 1;
+}
+
+.modal-tombol Button {
+    margin-left: 1;
+}
+
+/* ---------- Daftar tujuan pada MoveDeviceModal (mockup statis) ---------- */
+.modal-room-option {
+    height: auto;
+    background: $deep;
+    border: round $border;
+    margin-top: 1;
+    padding: 0 1;
+}
+
+/* ---------- Galeri preview modal ---------- */
+#modal-gallery {
+    height: 1fr;
+    padding: 1 2;
+}
+
+#modal-gallery-menu {
+    height: auto;
+    margin-top: 1;
+}
+
+#modal-gallery-menu Button {
+    width: 1fr;
+    margin-bottom: 1;
+}

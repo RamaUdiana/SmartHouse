@@ -71,6 +71,8 @@ class MenuButton(Static):
         self.post_message(self.Pressed(self))
 
     def on_key(self, event: events.Key) -> None:
+        if self.disabled:
+            return
         if event.key in ("enter", "space"):
             event.stop()
             self.post_message(self.Pressed(self))
@@ -133,6 +135,8 @@ class ActionButton(Static):
         self.post_message(self.Pressed(self))
 
     def on_key(self, event: events.Key) -> None:
+        if self.disabled:
+            return
         if event.key in ("enter", "space"):
             event.stop()
             self.post_message(self.Pressed(self))

@@ -78,8 +78,8 @@ class SmartHomeBackend:
             "aktif": bool(p.aktif),
             "kecerahan": p.kecerahan if isinstance(p, LampuPintar) else None,
             "suhu": _rapikan_angka(p.suhu) if isinstance(p, ACPintar) else None,
-            "jadwal": p._jadwal if isinstance(p, CCTVPintar) else None,
-            "merekam": isinstance(p, CCTVPintar) and "Merekam" in p.info(),
+            "jadwal": p.jadwal if isinstance(p, CCTVPintar) else None,
+            "merekam": p.merekam if isinstance(p, CCTVPintar) else False,
         }
 
     def muat_ulang(self) -> None:
@@ -95,7 +95,9 @@ class SmartHomeBackend:
                     "nama": nama,
                     "jumlah_perangkat": len(devices),
                     "jumlah_nyala": sum(1 for d in devices if d["aktif"]),
-                    "ada_cctv_merekam": any(d["merekam"] for d in devices),
+                    "ada_cctv_merekam": any(
+                        d["aktif"] and d["merekam"] for d in devices
+                    ),
                 }
             )
             details[nama] = {"id": nama, "nama": nama, "perangkat": devices}

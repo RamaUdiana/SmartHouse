@@ -9,7 +9,11 @@ from __future__ import annotations
 
 from typing import Any
 
-from TUI.Components_TUI import JENIS_CCTV
+from TUI.Components_TUI import (
+    JENIS_CCTV,
+    JENIS_LAMPU_TIDUR,
+    KECERAHAN_LAMPU_TIDUR,
+)
 from TUI.Modals_TUI import (
     AddDeviceModal,
     ConfirmModal,
@@ -104,6 +108,12 @@ class RoomDetailActionsMixin:
     def action_atur_parameter(self) -> None:
         device = self._perangkat_wajib()
         if device is not None:
+            if device["jenis"] == JENIS_LAMPU_TIDUR:
+                self.notify(
+                    f"Kecerahan Lampu Tidur terkunci di {KECERAHAN_LAMPU_TIDUR}%.",
+                    severity="warning",
+                )
+                return
             self._buka_kontrol(device)
 
     def action_atur_timer(self) -> None:

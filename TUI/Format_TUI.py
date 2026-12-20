@@ -49,7 +49,7 @@ def parameter_ringkas(device: dict[str, Any]) -> str:
     if jenis == JENIS_AC:
         return f"{device['suhu']}C"
     if jenis == JENIS_CCTV:
-        status = "● REC" if device["merekam"] else "STBY"
+        status = "● REC" if (device["aktif"] and device["merekam"]) else "STBY"
         return f"{status} {device['jadwal']}"
     return "-"
 
@@ -134,7 +134,7 @@ def teks_detail_perangkat(device: dict[str, Any], room_name: str) -> Text:
         teks.append("\n")
     elif device["jenis"] == JENIS_CCTV:
         teks.append(f"{'REKAM':<14}", style=WARNA_DIM)
-        if device["merekam"]:
+        if device["aktif"] and device["merekam"]:
             teks.append("● REC", style=f"bold {WARNA_ERROR}")
         else:
             teks.append("STANDBY", style=WARNA_OFF)

@@ -78,6 +78,10 @@ class PerangkatPintar(ABC):
 class TimerMixin:
     _POLA_JADWAL = re.compile(r"([01]\d|2[0-3]):[0-5]\d")
 
+    @property
+    def jadwal(self) -> str:
+        return self._jadwal
+
     def atur_timer(self, jam: str) -> None:
         if not isinstance(jam, str) or not self._POLA_JADWAL.fullmatch(jam):
             raise JadwalTimerTidakValidError(
@@ -115,7 +119,29 @@ class LampuPintar(PerangkatPintar):
 
     @classmethod
     def lampu_tidur(cls, id_p: str, nama: str):
-        return cls(id_p, nama, 20)
+        return LampuTidur(id_p, nama)
+
+
+class LampuTidur(LampuPintar):
+    """Lampu tidur dengan kecerahan terkunci di 20%."""
+
+    KECERAHAN_TETAP = 20
+
+    def __init__(self, id_p: str, nama: str):
+        self._terkunci = False
+        super().__init__(id_p, nama, self.KECERAHAN_TETAP)
+        self._terkunci = True
+
+    @LampuPintar.kecerahan.setter
+    def kecerahan(self, val: int) -> None:
+        if getattr(self, "_terkunci", False) or val != self.KECERAHAN_TETAP:
+            raise NilaiParameterTidakValidError(
+                f"Kecerahan Lampu Tidur terkunci di {self.KECERAHAN_TETAP}% dan tidak dapat diubah"
+            )
+        LampuPintar.kecerahan.fset(self, self.KECERAHAN_TETAP)
+
+    def info(self) -> str:
+        return f"{super().info()} (Terkunci)"
 
 
 class ACPintar(PerangkatPintar):
@@ -142,12 +168,20 @@ class CCTVPintar(PerangkatPintar, TimerMixin):
         self.__merekam = False
         super().__init__(id_p, nama)
 
+    @property
+    def merekam(self) -> bool:
+        return self.__merekam
+
     def mulai_rekam(self) -> None:
         self.nyalakan()
         self.__merekam = True
 
     def henti_rekam(self) -> None:
         self.__merekam = False
+
+    def matikan(self) -> None:
+        self.henti_rekam()
+        super().matikan()
 
     def info(self) -> str:
         rekam = "Merekam" if self.__merekam else "Siaga"
@@ -211,27 +245,34 @@ class SmartHomeServices:
         return bersih
 
     @staticmethod
-    def _row_ke_perangkat(row: dict) -> PerangkatPintar:
+    def _row_ke_perangkat(row: dict, hitung: bool = True) -> PerangkatPintar:
         """Mengubah data dict dari MySQL kembali menjadi objek OOP."""
-        jenis = row["jenis"]
-        if jenis == "LampuPintar":
-            p: PerangkatPintar = LampuPintar(
-                row["id_perangkat"], row["nama"], row["kecerahan"]
-            )
-        elif jenis == "ACPintar":
-            p = ACPintar(row["id_perangkat"], row["nama"], row["suhu"])
-        elif jenis == "CCTVPintar":
-            p = CCTVPintar(row["id_perangkat"], row["nama"], row["jadwal"])
-            if row["merekam"]:
-                p.mulai_rekam()
-        else:
-            raise SmartHomeError(f"Jenis perangkat '{jenis}' tidak dikenal")
+        sebelum = PerangkatPintar.total_perangkat
+        try:
+            jenis = row["jenis"]
+            if jenis == "LampuPintar":
+                p: PerangkatPintar = LampuPintar(
+                    row["id_perangkat"], row["nama"], row["kecerahan"]
+                )
+            elif jenis == "LampuTidur":
+                p = LampuTidur(row["id_perangkat"], row["nama"])
+            elif jenis == "ACPintar":
+                p = ACPintar(row["id_perangkat"], row["nama"], row["suhu"])
+            elif jenis == "CCTVPintar":
+                p = CCTVPintar(row["id_perangkat"], row["nama"], row["jadwal"])
+                if row["aktif"] and row["merekam"]:
+                    p.mulai_rekam()
+            else:
+                raise SmartHomeError(f"Jenis perangkat '{jenis}' tidak dikenal")
 
-        if row["aktif"]:
-            p.nyalakan()
-        else:
-            p.matikan()
-        return p
+            if row["aktif"]:
+                p.nyalakan()
+            else:
+                p.matikan()
+            return p
+        finally:
+            if not hitung:
+                PerangkatPintar.total_perangkat = sebelum
 
     @staticmethod
     def _perangkat_ke_dict(p: PerangkatPintar) -> dict:
@@ -243,8 +284,8 @@ class SmartHomeServices:
             "aktif": int(p.aktif),
             "kecerahan": p.kecerahan if isinstance(p, LampuPintar) else None,
             "suhu": p.suhu if isinstance(p, ACPintar) else None,
-            "jadwal": p._jadwal if isinstance(p, CCTVPintar) else None,
-            "merekam": 1 if (isinstance(p, CCTVPintar) and "Merekam" in p.info()) else 0,
+            "jadwal": p.jadwal if isinstance(p, CCTVPintar) else None,
+            "merekam": int(p.merekam) if isinstance(p, CCTVPintar) else 0,
         }
 
     # --- CRUD Ruangan ---
@@ -296,7 +337,7 @@ class SmartHomeServices:
 
         try:
             self.__perangkat_repo.create(nama_ruangan, self._perangkat_ke_dict(perangkat))
-        except SmartHomeError:
+        except Exception:
             PerangkatPintar.total_perangkat = max(0, PerangkatPintar.total_perangkat - 1)
             raise
 
@@ -323,7 +364,7 @@ class SmartHomeServices:
         if row is None:
             raise DataTidakDitemukanError(f"Perangkat '{id_perangkat}' tidak ditemukan")
 
-        perangkat = self._row_ke_perangkat(row)
+        perangkat = self._row_ke_perangkat(row, hitung=False)
         if nyala:
             perangkat.nyalakan()
             aksi = "dinyalakan"
@@ -342,8 +383,12 @@ class SmartHomeServices:
         if row is None:
             raise DataTidakDitemukanError(f"Perangkat '{id_perangkat}' tidak ditemukan")
 
-        p = self._row_ke_perangkat(row)
-        if isinstance(p, LampuPintar) and aksi_sub == "kecerahan":
+        p = self._row_ke_perangkat(row, hitung=False)
+        if isinstance(p, LampuTidur) and aksi_sub == "kecerahan":
+            raise NilaiParameterTidakValidError(
+                f"Kecerahan Lampu Tidur terkunci di {LampuTidur.KECERAHAN_TETAP}% dan tidak dapat diubah"
+            )
+        elif isinstance(p, LampuPintar) and aksi_sub == "kecerahan":
             p.kecerahan = nilai
             self.catat_log(f"Kecerahan [{p.id_perangkat}] diubah menjadi {p.kecerahan}%")
         elif isinstance(p, ACPintar) and aksi_sub == "suhu":

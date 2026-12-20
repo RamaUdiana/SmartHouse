@@ -102,3 +102,55 @@ ModalScreen {
     width: 1fr;
     margin-bottom: 1;
 }
+
+/* ---------- Field form aktif (Input / Select / OptionList) ---------- */
+.modal-body Input {
+    height: 3;
+    background: $deep;
+    border: round $border;
+    color: $text;
+    padding: 0 1;
+    margin-bottom: 1;
+}
+
+.modal-body Input:focus {
+    border: round $on;
+}
+
+.modal-body Input:disabled {
+    color: $off;
+    opacity: 60%;
+}
+
+.modal-body Select {
+    margin-bottom: 1;
+}
+
+.modal-body Select > SelectCurrent {
+    background: $deep;
+    border: round $border;
+}
+
+.modal-body Select:focus > SelectCurrent {
+    border: round $on;
+}
+
+.modal-room-list {
+    height: auto;
+    max-height: 12;
+    background: $deep;
+    border: round $border;
+    margin-top: 1;
+}
+
+.modal-room-list:focus {
+    border: round $on;
+}
+
+/* ---------- Pesan error (custom exception dari backend) ---------- */
+.modal-error {
+    height: auto;
+    color: $danger;
+    text-style: bold;
+    padding-top: 1;
+}

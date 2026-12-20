@@ -1,8 +1,8 @@
-"""Layar Detail & Kontrol Ruangan (RoomDetailScreen), UI-only.
+"""Layar Detail & Kontrol Ruangan (RoomDetailScreen).
 
-Menerima detail ruangan, daftar ruangan, dan log sebagai data tampilan.
-Tidak ada akses service/backend; tombol hanya membuka modal atau mengubah
-state tampilan (mis. membersihkan panel log). Render dipisah ke
+Menampilkan perangkat di satu ruangan beserta log aktivitas dari backend.
+Aksi (pasang, daya, parameter, rekam, timer, pindah, hapus, bersihkan log)
+dijalankan lewat ``self.app.backend``. Render dipisah ke
 ``RoomDetailRender_TUI.py`` dan aksi ke ``RoomDetailActions_TUI.py``.
 
 Blok ``__main__`` menampilkan preview kosong.
@@ -52,7 +52,8 @@ class RoomDetailScreen(RoomDetailActionsMixin, RoomDetailRenderMixin, Screen):
         super().__init__()
         self._room = room
         self.rooms = rooms
-        self.logs = list(logs)
+        # List log dibagikan dengan backend sehingga selalu terbaru.
+        self.logs = logs
         self._selected_id: str | None = None
         self._cam_index = cam_index
         self._ringkas = False
@@ -206,6 +207,15 @@ class RoomDetailScreen(RoomDetailActionsMixin, RoomDetailRenderMixin, Screen):
         if not self.is_mounted:
             return
         pilih_device_id = self._selected_id
+        backend = getattr(self.app, "backend", None)
+        if backend is not None:
+            terbaru = backend.room_details.get(self._room["id"])
+            if terbaru is None:
+                # Ruangan sudah tidak ada di database: kembali ke daftar.
+                self.notify("Ruangan tidak ditemukan.", severity="warning")
+                self.app.pop_screen()
+                return
+            self._room = terbaru
         room = self._room
         devices: list[dict[str, Any]] = room.get("perangkat", [])
         ids = [d["id_perangkat"] for d in devices]

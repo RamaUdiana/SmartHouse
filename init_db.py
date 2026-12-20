@@ -265,6 +265,12 @@ class LogRepository:
             rows = s.scalars(select(LogModel).order_by(LogModel.id))
             return [f"[{r.waktu}] [LOG] {r.pesan}" for r in rows]
 
+    def get_all_detail(self) -> list[dict]:
+        """Log dalam bentuk dict (waktu & pesan) untuk ditampilkan di TUI."""
+        with self._db.session() as s:
+            rows = s.scalars(select(LogModel).order_by(LogModel.id))
+            return [{"waktu": r.waktu, "pesan": r.pesan} for r in rows]
+
     def clear(self) -> None:
         with self._db.session() as s, s.begin():
             s.query(LogModel).delete()

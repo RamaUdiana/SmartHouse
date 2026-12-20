@@ -1,7 +1,7 @@
-"""Layar Daftar Ruangan (RoomListScreen), UI-only.
+"""Layar Daftar Ruangan (RoomListScreen).
 
-Menerima daftar ruangan sebagai data tampilan dari pemanggil. Tidak ada akses
-service/backend di modul ini; tombol hanya membuka modal atau berpindah layar.
+Menampilkan daftar ruangan dari backend dan menjalankan CRUD ruangan (buat,
+ubah nama, hapus) lewat ``self.app.backend`` (lihat ``Backend_TUI.py``).
 
 Blok ``__main__`` menampilkan preview kosong.
 """
@@ -149,8 +149,9 @@ class RoomListScreen(Screen):
     async def _muat_data(self) -> None:
         if not self.is_mounted:
             return
+        # Pilihan tidak dikosongkan: worker bisa dibatalkan & diulang (mis. saat
+        # modal ditutup), jadi ruangan yang dipilih harus tetap diingat.
         pilih_room_id = self._pilih_room_id
-        self._pilih_room_id = None
         rooms = self.rooms
 
         total_perangkat = sum(r["jumlah_perangkat"] for r in rooms)
@@ -213,6 +214,8 @@ class RoomListScreen(Screen):
     # Handler event
     # ------------------------------------------------------------------
     def on_list_view_highlighted(self, event: ListView.Highlighted) -> None:
+        if isinstance(event.item, RoomListItem):
+            self._pilih_room_id = event.item.room["id"]
         self._sinkron_kursor()
 
     def on_list_view_selected(self, event: ListView.Selected) -> None:
@@ -236,27 +239,75 @@ class RoomListScreen(Screen):
     def action_kembali(self) -> None:
         self.app.pop_screen()
 
+    def _backend(self):
+        backend = getattr(self.app, "backend", None)
+        if backend is None:
+            self.notify("Backend belum terhubung.", severity="warning")
+        return backend
+
     def action_ruangan_baru(self) -> None:
-        self.app.push_screen(CreateRoomModal())
+        backend = self._backend()
+        if backend is None:
+            return
+
+        def selesai(nama: str | None) -> None:
+            if nama:
+                self.app.lapor(None, f"Ruangan '{nama.strip()}' dibuat")
+                self.muat_data(pilih_room_id=nama.strip())
+
+        self.app.push_screen(
+            CreateRoomModal(on_submit=backend.buat_ruangan), selesai
+        )
 
     def action_ubah_nama(self) -> None:
         room = self._ruangan_terpilih()
         if room is None:
             self.notify("Pilih ruangan yang ingin diubah namanya.", severity="warning")
             return
-        self.app.push_screen(RenameRoomModal(room))
+        backend = self._backend()
+        if backend is None:
+            return
+        nama_lama = room["nama"]
+
+        def selesai(nama: str | None) -> None:
+            if nama:
+                self.app.lapor(None, f"'{nama_lama}' diubah menjadi '{nama.strip()}'")
+                self.muat_data(pilih_room_id=nama.strip())
+
+        self.app.push_screen(
+            RenameRoomModal(
+                room,
+                on_submit=lambda baru: backend.ubah_nama_ruangan(nama_lama, baru),
+            ),
+            selesai,
+        )
 
     def action_hapus_ruangan(self) -> None:
         room = self._ruangan_terpilih()
         if room is None:
             self.notify("Pilih ruangan yang ingin dihapus.", severity="warning")
             return
+        backend = self._backend()
+        if backend is None:
+            return
+        nama = room["nama"]
         pesan = (
-            f"Hapus ruangan '{room['nama']}' beserta "
+            f"Hapus ruangan '{nama}' beserta "
             f"{room['jumlah_perangkat']} perangkat di dalamnya?"
         )
+
+        def selesai(ya: bool | None) -> None:
+            if ya:
+                self.app.lapor(None, f"Ruangan '{nama}' dihapus")
+                self.muat_data()
+
         self.app.push_screen(
-            ConfirmModal(pesan, judul="HAPUS RUANGAN")
+            ConfirmModal(
+                pesan,
+                judul="HAPUS RUANGAN",
+                on_submit=lambda _: backend.hapus_ruangan(nama),
+            ),
+            selesai,
         )
 
     def _buka_ruangan(self, room_id: str) -> None:

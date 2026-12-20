@@ -384,5 +384,8 @@ class SmartHomeServices:
     def daftar_log(self) -> list[str]:
         return self.__log_repo.get_all()
 
+    def daftar_log_detail(self) -> list[dict]:
+        return self.__log_repo.get_all_detail()
+
     def bersihkan_log(self) -> None:
         self.__log_repo.clear()

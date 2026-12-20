@@ -1,0 +1,62 @@
+/* =====================================================================
+   StartScreen - layar judul
+   Tata letak: kolom kiri (judul bertumpuk + menu), kolom kanan
+   (badge mode).
+   ===================================================================== */
+
+#start-root {
+    height: 1fr;
+    background: $bg;
+}
+
+#start-main {
+    height: 1fr;
+    padding: 1 2;
+}
+
+#start-left {
+    width: 1fr;
+    height: 1fr;
+    padding: 1 2 0 2;
+}
+
+#start-judul {
+    height: auto;
+}
+
+#start-subjudul {
+    height: auto;
+    color: $muted;
+    margin-top: 1;
+}
+
+#start-menu {
+    height: auto;
+    margin-top: 3;
+    width: 1fr;
+}
+
+/* Item menu utama dengan indikator >> */
+MenuButton {
+    height: auto;
+    width: 1fr;
+    padding: 0 1;
+    margin-bottom: 1;
+}
+
+MenuButton:focus {
+    background: $panel;
+}
+
+/* Kolom kanan: status mode */
+#start-right {
+    width: 44;
+    height: 1fr;
+    padding: 1 1 0 0;
+}
+
+#mock-badge {
+    height: 1;
+    color: $on;
+    text-align: right;
+}

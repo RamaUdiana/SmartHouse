@@ -1,0 +1,135 @@
+/* =====================================================================
+   RoomDetailScreen - kontrol perangkat dalam ruangan
+   Header ruangan, panel kiri (daftar + aksi), panel kanan (detail +
+   monitor CCTV), dan panel bawah (log aktivitas + tombol bersihkan).
+   ===================================================================== */
+
+#detail-root {
+    height: 1fr;
+    padding: 0 1;
+}
+
+#detail-header {
+    height: auto;
+    padding: 1 1 0 1;
+}
+
+#detail-main {
+    height: 1fr;
+    padding: 0 1;
+    margin-top: 1;
+}
+
+#detail-kiri {
+    width: 1fr;
+    height: 1fr;
+    margin-right: 1;
+}
+
+#detail-kanan {
+    width: 1fr;
+    height: 1fr;
+    overflow-y: auto;
+    scrollbar-size-vertical: 1;
+}
+
+/* ---------- Daftar perangkat (panel kiri) ---------- */
+#device-list {
+    height: 1fr;
+    background: $panel;
+    background-tint: transparent;
+    border: none;
+    padding: 0;
+}
+
+#device-list > DeviceListItem {
+    height: auto;
+    padding: 0;
+    background: $panel;
+    border: none;
+}
+
+#device-list > DeviceListItem.-hovered {
+    background: $hover;
+}
+
+#device-list > DeviceListItem.-highlight,
+#device-list:focus > DeviceListItem.-highlight {
+    background: $row;
+    color: $text;
+}
+
+.device-baris {
+    width: 1fr;
+    height: auto;
+}
+
+/* ---------- Tombol aksi kontekstual ---------- */
+#device-actions {
+    layout: vertical;
+    height: auto;
+    padding: 1 0 0 0;
+}
+
+#device-actions ActionButton {
+    height: 1;
+    width: 1fr;
+    padding: 0 1;
+    background: $surface-2;
+    color: $text-dim;
+}
+
+#device-actions ActionButton:hover,
+#device-actions ActionButton:focus {
+    background: $active;
+    color: $bg;
+    text-style: bold;
+}
+
+#device-actions ActionButton:disabled {
+    background: $deep;
+    color: $border;
+}
+
+/* ---------- Detail perangkat & monitor CCTV (panel kanan) ---------- */
+#device-detail {
+    height: auto;
+    color: $text;
+}
+
+.info-param {
+    height: auto;
+    color: $muted;
+    margin-top: 1;
+}
+
+#cctv-monitor {
+    height: auto;
+    width: auto;
+    margin-top: 1;
+}
+
+/* ---------- Panel log aktivitas ---------- */
+#detail-log {
+    height: 8;
+    margin: 1 1 1 1;
+    background: $panel;
+    border: round $border;
+    padding: 0 1;
+}
+
+#log-header {
+    height: 1;
+    width: 100%;
+}
+
+#log-header .judul-panel {
+    width: 1fr;
+}
+
+#activity-log {
+    height: 1fr;
+    background: $bg;
+    border: none;
+    padding: 0 1;
+}

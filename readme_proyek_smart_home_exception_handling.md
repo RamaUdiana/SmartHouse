@@ -215,7 +215,24 @@ SmartHouse/
 ├── init_db.py       # Model ORM SQLAlchemy + repository MySQL
 ├── smartHouse.py    # Kelas domain (OOP) + service layer
 ├── main.py          # Demo showcase CRUD & exception, baris per baris
-├── Tui.py           # Antarmuka terminal (TUI) Rich + Textual
+├── TUI/             # Antarmuka terminal modular bertema gelap (Textual + Rich)
+│   ├── __init__.py
+│   ├── Start_TUI.py
+│   ├── RoomList_TUI.py
+│   ├── RoomDetail_TUI.py
+│   ├── RoomDetailRender_TUI.py
+│   ├── RoomDetailActions_TUI.py
+│   ├── Modals_TUI.py
+│   ├── Components_TUI.py
+│   ├── Format_TUI.py
+│   ├── Widgets_TUI.py
+│   ├── styles.tcss
+│   └── styles/
+│       ├── components.tcss
+│       ├── start.tcss
+│       ├── roomlist.tcss
+│       ├── roomdetail.tcss
+│       └── modals.tcss
 ├── requirements.txt # Dependensi: SQLAlchemy, PyMySQL, Rich, Textual
 └── readme_proyek_smart_home_exception_handling.md
 ```
@@ -227,11 +244,11 @@ python3 -m venv .venv
 source .venv/bin/activate       # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 
-python main.py   # demo showcase (mereset database smarthome_demo)
-python Tui.py    # TUI interaktif (database smarthome)
+python main.py                   # demo showcase (mereset database smarthome_demo)
+python -m TUI.Start_TUI          # preview TUI UI-only (tanpa MySQL/backend)
 ```
 
-Koneksi MySQL dibaca dari environment variable `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT`, dan `DB_NAME`. Nilai defaultnya ada di `init_db.py`.
+Koneksi MySQL untuk `main.py` dan `smartHouse.py` dibaca dari environment variable `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT`, dan `DB_NAME`. Nilai defaultnya ada di `init_db.py`. Folder `TUI/` hanya berisi UI sehingga tidak membutuhkan MySQL maupun backend; data tampilan dikirim lewat parameter layar.
 
 ## 5. Contoh Penanganan di Program Utama
 
@@ -266,90 +283,166 @@ Cuplikan output:
 
 ## 6. Antarmuka Terminal (TUI) dengan Rich + Textual
 
-Selain `main.py` yang mencetak demo baris per baris, proyek ini punya antarmuka terminal layar penuh di `Tui.py`. **Rich** dipakai untuk merender teks berwarna dan tabel, **Textual** dipakai untuk mengelola layar, widget, dan navigasi keyboard. Lapisan database sudah bermigrasi ke MySQL, sehingga TUI langsung memakai `SmartHomeServices` yang baru.
+Folder `TUI/` sekarang bersifat **UI-only**: hanya berisi layar, modal, widget, stylesheet, dan tema Textual/Rich. Tidak ada service backend, akses database, validasi bisnis, atau data demo aplikasi di dalamnya. Setiap layar menerima data tampilan lewat konstruktor (misalnya `SmartHomeApp(rooms=..., room_details=..., logs=...)`), sedangkan backend akan dibuat di folder terpisah dan menghubungkan aksi UI ke data nyata.
 
-TUI tidak menduplikasi logika bisnis. Semua aksi memanggil `SmartHomeServices` yang sama seperti `main.py`, jadi validasi, custom exception, dan penyimpanan ke MySQL tetap satu jalur.
+Gaya visual tetap gelap bergaya monitor keamanan (*security monitor*): token warna (`$bg`, `$panel`, dst.) ada di `PALETTA`, TCSS dipecah per tanggung jawab, latar `#050505`, panel `#111111`, aksen fosfor hijau `#33FF66`, indikator error merah `#FF2E2E`, kursor seleksi `>>`, dan static noise halus pada monitor CCTV.
 
-### Arsitektur singkat
+Modul dipecah per tanggung jawab agar tiap file ringkas: komposisi layar, render, aksi, modal, widget, helper teks, serta konstanta/tema. Dengan pemisahan ini setiap file di folder `TUI/` berada di bawah 400 baris.
 
-| Bagian | Isi |
+### Alur layar
+
+```text
+StartScreen ──> RoomListScreen ──> RoomDetailScreen
+     ^               |                    |
+     └──── Esc ──────┘<────── Esc ─────────┘
+                         modal (mockup)
+```
+
+`StartScreen` menjadi titik masuk, `RoomListScreen` menampilkan daftar ruangan, dan `RoomDetailScreen` menampilkan perangkat di dalam satu ruangan. Modal hanya menampilkan desain form; tidak ada penyimpanan data di lapisan UI.
+
+### Struktur modul
+
+| Berkas | Isi |
 | :--- | :--- |
-| `SmartHomeTUI(App)` | Kelas aplikasi: layout, binding tombol, dan state (`_rooms`, `_device_index`, `_selection`) |
-| Panel kiri (`Tree`) | Pohon ruangan dan perangkat, lengkap dengan status ON/OFF dan parameter utama |
-| Panel kanan (`Static`) | Detail item terpilih: ID, nama, jenis, ruangan, status, parameter |
-| Panel log (`RichLog`) | 120 log terakhir dari tabel `log_aktivitas`, ditambah baris merah untuk aksi yang ditolak |
-| Baris status (`Static`) | Database aktif, jumlah ruangan, jumlah perangkat, dan jumlah perangkat yang menyala |
-| Dialog (`ModalScreen`) | `PromptScreen`, `ConfirmScreen`, `ChoiceScreen`, `RoomChoiceScreen`, `DeviceFormScreen` |
+| `TUI/Start_TUI.py` | Entry point dan preview app, `StartScreen`, `SmartHomeApp(rooms=..., room_details=..., logs=...)` |
+| `TUI/RoomList_TUI.py` | `RoomListScreen`: daftar ruangan, ringkasan, toolbar aksi, empty state |
+| `TUI/RoomDetail_TUI.py` | `RoomDetailScreen`: komposisi layar, lifecycle, event, dan navigasi detail ruangan |
+| `TUI/RoomDetailRender_TUI.py` | `RoomDetailRenderMixin` + `DeviceListItem`: render header, daftar perangkat, detail, dan log |
+| `TUI/RoomDetailActions_TUI.py` | `RoomDetailActionsMixin`: aksi UI yang membuka modal/notifikasi |
+| `TUI/Modals_TUI.py` | `CreateRoomModal`, `RenameRoomModal`, `AddDeviceModal`, `DeviceControlModal`, `MoveDeviceModal`, `ConfirmModal` (mockup statis) |
+| `TUI/Components_TUI.py` | Konstanta tampilan, palet/tema Textual, daftar stylesheet, dan `BaseTUIApp` |
+| `TUI/Format_TUI.py` | Helper format teks Rich: kartu ruangan, baris/detail perangkat, log, kursor, label tombol |
+| `TUI/Widgets_TUI.py` | Widget reusable: `MenuButton`, `ActionButton`, `CCTVMonitorPanel` |
+| `TUI/styles.tcss` | Fondasi TCSS modular: aturan global + daftar modul lewat `CSS_PATH` |
+| `TUI/styles/components.tcss` | Komponen bersama: tombol, judul/panel, primitif daftar, empty state |
+| `TUI/styles/start.tcss` | `StartScreen` + item menu `>>` |
+| `TUI/styles/roomlist.tcss` | `RoomListScreen`: header, toolbar, kartu ruangan |
+| `TUI/styles/roomdetail.tcss` | `RoomDetailScreen`: daftar perangkat, aksi, detail, monitor CCTV, log |
+| `TUI/styles/modals.tcss` | `ModalScreen`, seluruh modal, mockup field statis, dan galeri preview modal |
 
-### Alur data dan penanganan error
+### Kontrak data tampilan
 
-1. `on_mount()` membuat `SmartHomeServices`, menguji koneksi, lalu memuat data awal.
-2. Setiap aksi (tombol keyboard atau dialog) memanggil metode service lewat pembungkus `_aksi()`.
-3. Bila service melempar `SmartHomeError`, pesan ditampilkan sebagai notifikasi dan baris merah di panel log, sedangkan data di database tidak berubah.
-4. Setelah aksi sukses, TUI memuat ulang data dari MySQL, membangun ulang pohon, dan mengembalikan pilihan terakhir.
-5. Bila koneksi MySQL gagal, panel detail menampilkan petunjuk konfigurasi dan seluruh aksi CRUD diblokir sampai data bisa dibaca.
+Layar hanya membaca data yang diberikan pemanggil. Bentuk minimalnya:
 
-### Cakupan fitur
+```python
+rooms = [
+    {
+        "id": "R01",
+        "nama": "Ruang Tamu",
+        "jumlah_perangkat": 3,
+        "jumlah_nyala": 2,
+        "ada_cctv_merekam": True,
+    }
+]
 
-- Ruangan: buat, ubah nama, dan hapus (perangkat di dalamnya ikut terhapus lewat cascade).
-- Perangkat: tambah 4 jenis, nyalakan/matikan, ubah parameter, pindah ruangan, dan hapus.
-- Parameter mengikuti jenis perangkat:
-  - Lampu: kecerahan 0 sampai 100%.
-  - Lampu tidur: kecerahan tetap 20%.
-  - AC: suhu 16 sampai 30 C.
-  - CCTV: mulai/henti merekam dan jadwal timer `HH:MM`.
-- Log aktivitas: tampil di panel kanan bawah dan bisa dibersihkan dari TUI.
-- Input angka dan format jam divalidasi sebelum dikirim ke service, lalu validasi domain di `smartHouse.py` tetap menjadi penentu akhir.
+room_details = {
+    "R01": {
+        "id": "R01",
+        "nama": "Ruang Tamu",
+        "perangkat": [
+            {
+                "id_perangkat": "L01",
+                "nama": "Lampu Utama",
+                "jenis": "LampuPintar",
+                "aktif": True,
+                "kecerahan": 80,
+                "suhu": None,
+                "merekam": False,
+                "jadwal": None,
+            }
+        ],
+    }
+}
 
-### Menjalankan TUI
+logs = [
+    {"waktu": "20:14:02", "pesan": "Sistem siap.", "is_error": False}
+]
+```
+
+Nilai `jenis` yang dikenali UI: `LampuPintar`, `LampuTidur`, `ACPintar`, dan `CCTVPintar`. Parameter yang tidak relevan untuk suatu jenis boleh diisi `None`.
+
+Konstruktor layar yang tersedia:
+
+| Layar | Konstruktor |
+| :--- | :--- |
+| Start | `StartScreen(rooms, room_details, logs)` |
+| Daftar Ruangan | `RoomListScreen(rooms, room_details, logs)` |
+| Detail Ruangan | `RoomDetailScreen(room, rooms, logs, cam_index=1)` |
+| Aplikasi | `SmartHomeApp(rooms=..., room_details=..., logs=...)` |
+
+### Contoh integrasi backend
+
+Setelah backend menyiapkan data tampilan, aplikasi dapat dijalankan dari modul integrasi terpisah:
+
+```python
+from TUI.Start_TUI import SmartHomeApp
+
+SmartHomeApp(
+    rooms=rooms,
+    room_details=room_details,
+    logs=logs,
+).run()
+```
+
+Layar tidak memanggil service atau database. Modul integrasi bertanggung jawab menyiapkan data dan menjalankan ulang aplikasi/layar setelah data berubah.
+
+### Data dan perilaku UI-only
+
+1. `SmartHomeApp` menerima `rooms`, `room_details`, dan `logs` sebagai data tampilan; tidak membuat atau menyimpan data sendiri.
+2. `StartScreen` menampilkan jumlah ruangan dari data yang diterima dan navigasi ke `RoomListScreen`.
+3. `RoomListScreen` dan `RoomDetailScreen` merender data tampilan; tombol hanya membuka modal, berpindah layar, atau mengubah state tampilan (mis. membersihkan panel log). Tidak ada perubahan data ruangan/perangkat.
+4. Seluruh modal adalah **mockup statis** tanpa `Input`/`Select` aktif dan tanpa validasi. Tombol simpan/batal hanya menutup modal. Validasi dan penyimpanan menjadi tanggung jawab backend.
+5. Teks hint/rentang parameter (mis. kecerahan 0–100%, suhu 16–30°C, kecerahan Lampu Tidur 20%) dipertahankan sebagai label desain, bukan enforcement.
+6. Tidak ada data preview/demo bawaan; blok `__main__` menjalankan layar/modal dengan data kosong.
+
+### Cakupan layar & fitur
+
+- **StartScreen:** judul bertumpuk `SMART / HOME / SYSTEM / 2.0`, menu `List Ruangan` (subteks dinamis jumlah ruangan) dan `Keluar`, dan badge `[UI PREVIEW]`.
+- **RoomListScreen:** kartu ruangan `CAM-01 | Nama` dengan jumlah perangkat, `ON`, dan indikator `● REC`; toolbar `[ + Ruangan Baru ]` (`n`), `[ Ubah Nama ]` (`e`), `[ Hapus Ruangan ]` (`x`), `[ ← Kembali ]` (`Esc`); empty state `"Belum ada ruangan terdaftar."` dengan tombol `[ + Buat Ruangan Baru ]`.
+- **RoomDetailScreen:** header ruangan + tombol `[ ← List Ruangan ]`/`[ + Pasang Perangkat ]`; panel kiri daftar perangkat (klik atau `↑`/`↓`) dan tombol aksi kontekstual; panel kanan detail perangkat, `CCTVMonitorPanel` (`CAM 01 - [Ruangan]`, `● REC`/`STANDBY`, timer, noise statis), serta info `Kecerahan terkunci di 20%` untuk Lampu Tidur; panel bawah log aktivitas maksimal 120 baris + `[ Bersihkan Log ]` (`c`).
+- **Modal:** mockup form buat/ubah nama ruangan, tambah perangkat (4 jenis), kontrol parameter, pindah ruangan, dan konfirmasi `[ Ya, Lanjutkan ]` / `[ Batal ]`. Modal bertinggi besar dapat di-scroll (`VerticalScroll`) sehingga judul dan tombol selalu terlihat pada layar 80x24.
+
+### Menjalankan TUI untuk testing manual
+
+Tidak perlu server MySQL maupun database:
 
 ```bash
 source .venv/bin/activate
-python Tui.py                       # database dari env DB_NAME (default: smarthome)
-python Tui.py --db smarthome_demo   # memakai database lain
-python Tui.py --hub "Hub Utama"     # mengganti nama hub
+python -m TUI.Start_TUI
 ```
 
-Database harus sudah ada di server MySQL, karena `init_db.py` hanya membuat tabel di dalam database tersebut. Contoh konfigurasi:
+Jalankan selalu dari root repo sebagai modul paket. File `TUI/*.py` tidak lagi menambahkan root repo ke `sys.path`, sehingga eksekusi langsung seperti `python TUI/Start_TUI.py` tidak didukung.
 
-```bash
-export DB_USER=smarthome
-export DB_PASSWORD=smarthome123
-export DB_HOST=127.0.0.1
-export DB_PORT=3306
-export DB_NAME=smarthome
-python Tui.py
-```
+Setelah backend tersedia, cukup kirimkan data tampilan ke layar/`SmartHomeApp` dari modul integrasi terpisah.
 
 ### Pintasan keyboard
 
-| Tombol | Fungsi |
-| :-: | :--- |
-| `↑` / `↓` | Pindah pilihan pada pohon ruangan/perangkat |
-| `n` | Buat ruangan baru |
-| `e` | Ubah nama ruangan terpilih |
-| `a` | Tambah perangkat ke ruangan terpilih |
-| `t` | Nyalakan atau matikan perangkat |
-| `p` | Atur kecerahan (lampu), suhu (AC), atau aksi CCTV (rekam/timer) |
-| `m` | Pindah perangkat ke ruangan lain |
-| `x` | Hapus ruangan (cascade) atau perangkat |
-| `c` | Bersihkan log aktivitas |
-| `r` | Muat ulang data dari MySQL |
-| `q` | Keluar |
-| `Esc` | Tutup dialog yang sedang terbuka |
+| Layar | Tombol | Fungsi |
+| :--- | :--- | :--- |
+| Start | `↑` / `↓` | Pindah item menu |
+| Start | `Enter` / klik | Pilih item menu |
+| Start | `l` / `q` | List Ruangan / Keluar |
+| Daftar Ruangan | `↑` / `↓`, `Enter` / klik | Pindah ruangan / buka detail ruangan |
+| Daftar Ruangan | `n` / `e` / `x` / `Esc` | Ruangan Baru / Ubah Nama / Hapus / Kembali |
+| Detail Ruangan | `↑` / `↓`, klik | Pindah perangkat |
+| Detail Ruangan | `t` / `p` / `r` | Nyalakan-Matikan / Atur parameter / Rekam CCTV |
+| Detail Ruangan | `a` / `m` / `x` | Pasang / Pindah / Hapus perangkat |
+| Detail Ruangan | `c` / `Esc` | Bersihkan log / Kembali ke daftar ruangan |
+| Modal | `Esc` | Tutup / batal |
+| Galeri Modal | `Esc` | Keluar |
+
+Seluruh tombol juga dapat diklik dengan mouse.
 
 ### Pengujian yang sudah dilakukan
 
-Pengujian memakai `App.run_test()` dari Textual (headless, tanpa terminal nyata) dengan `Pilot` untuk menekan tombol dan mengisi dialog. Setiap aksi diperiksa sampai ke isi database MySQL.
-
-- 38 asersi alur utama: mounting dan data awal, toggle daya, buat/ubah/hapus ruangan, tambah perangkat, ubah kecerahan, aksi CCTV, pindah perangkat, bersihkan log, keluar, dan skenario koneksi gagal. Semua lolos.
-- 15 asersi kasus tepi: database kosong, lampu tidur, ID perangkat duplikat, parameter bukan angka, nama ruangan duplikat, dan hapus ruangan terakhir. Semua lolos.
-- Uji terminal nyata lewat tmux pada ukuran 120x36 dan 80x24, termasuk dialog yang bisa di-scroll dan keluar dengan kode 0.
-
-Skrip pengujian dijalankan dari direktori sementara (`/tmp`) dan tidak disertakan di repositori. Repositori hanya berisi implementasi TUI, dependensi baru, dan dokumentasi ini.
+- **Headless (`App.run_test`):** navigasi Start → RoomList → RoomDetail, pembukaan semua modal dari galeri, tombol aksi detail (parameter/pindah/hapus/pasang/bersihkan log), serta empty state RoomList dan RoomDetail.
+- **Eksekusi paket:** import dari root sebagai paket dan `python -m TUI.Start_TUI` berhasil.
+- `compileall` pada folder `TUI/` lolos tanpa error.
 
 ### Catatan dan batasan
 
-- TUI berjalan di terminal yang mendukung warna. Ukuran minimum yang nyaman sekitar 80x24, sedangkan 100x30 ke atas membuat semua panel terbaca penuh.
-- Panel log menampilkan maksimal 120 baris terakhir supaya tetap ringan.
-- Belum ada autentikasi atau multi-pengguna, sesuai lingkup tugas mata kuliah.
+- TUI membutuhkan terminal berwarna; nyaman mulai ukuran 80x24 hingga 120x36+. Di bawah 80 kolom tampilan tetap jalan namun beberapa label dapat terpotong.
+- Karena UI-only, tidak ada penyimpanan data, validasi, atau logika bisnis di folder `TUI/`; semuanya akan disediakan backend di folder terpisah.
+- Tidak ada data preview/demo bawaan di folder `TUI/`.
+- Belum ada callback atau refresh otomatis dari backend; layar merender data yang diberikan saat layar dibuat. Integrasi perlu menambahkan mekanisme refresh saat data berubah.
+- Panel log menampilkan log global seluruh sistem (bukan per ruangan), maksimal 120 baris terakhir.

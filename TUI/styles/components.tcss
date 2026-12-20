@@ -1,0 +1,135 @@
+/* =====================================================================
+   Komponen bersama (dipakai lintas layar)
+   - Tombol (.tombol, .kecil)
+   - Tipografi judul & panel
+   - Primitif daftar (baris item, kursor >>) dan empty state
+   ===================================================================== */
+
+/* ---------- Tombol ---------- */
+Button.tombol {
+    background: $panel !important;
+    color: $text !important;
+    border: tall $border !important;
+    height: auto;
+    min-height: 3;
+    min-width: 8;
+    padding: 0 1;
+    text-style: bold;
+}
+
+Button.tombol:hover,
+Button.tombol:focus {
+    background: $hover !important;
+    border: tall $active !important;
+    color: $white !important;
+}
+
+Button.tombol.utama {
+    border: tall $on !important;
+    color: $on !important;
+}
+
+Button.tombol.utama:hover,
+Button.tombol.utama:focus {
+    border: tall $active !important;
+    color: $white !important;
+    background: $on-dark !important;
+}
+
+Button.tombol:disabled {
+    background: $deep !important;
+    border: tall $row !important;
+    color: $off !important;
+    text-style: none;
+}
+
+Button.kecil {
+    min-height: 1;
+    height: 1;
+    min-width: 4;
+    border: none !important;
+    padding: 0 1;
+    background: $surface-2 !important;
+    color: $text-soft !important;
+    text-style: none;
+}
+
+Button.kecil:hover,
+Button.kecil:focus {
+    background: $active !important;
+    color: $bg !important;
+    text-style: bold;
+}
+
+/* ---------- Judul & panel umum ---------- */
+.judul-blok {
+    width: 1fr;
+    height: auto;
+}
+
+.judul-layar {
+    height: auto;
+    color: $text;
+    text-style: bold;
+}
+
+.sub-layar {
+    height: auto;
+    color: $muted;
+}
+
+.judul-panel {
+    height: 1;
+    color: $muted;
+    text-style: bold;
+}
+
+.hint-baris {
+    height: auto;
+    color: $muted;
+    padding: 1 1 0 1;
+}
+
+.panel {
+    background: $panel;
+    border: round $border;
+    padding: 0 1;
+}
+
+.tombol-baris {
+    height: auto;
+    width: auto;
+}
+
+.tombol-baris Button {
+    margin-left: 1;
+}
+
+/* ---------- Primitif daftar ---------- */
+.baris-item {
+    height: auto;
+    width: 1fr;
+}
+
+.kursor-item {
+    width: 3;
+    height: auto;
+}
+
+/* ---------- Empty state ---------- */
+.empty-state {
+    height: 1fr;
+    align: center middle;
+    background: $panel;
+    padding: 1;
+}
+
+.empty-teks {
+    height: auto;
+    color: $muted;
+    text-align: center;
+}
+
+.empty-state Button {
+    margin-top: 1;
+}

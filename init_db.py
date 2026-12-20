@@ -52,7 +52,7 @@ class RuanganModel(Base):
 class PerangkatModel(Base):
     __tablename__ = "perangkat"
     __table_args__ = (
-        CheckConstraint("jenis IN ('LampuPintar', 'ACPintar', 'CCTVPintar')"),
+        CheckConstraint("jenis IN ('LampuPintar', 'LampuTidur', 'ACPintar', 'CCTVPintar')"),
         CheckConstraint("aktif IN (0, 1)"),
         CheckConstraint("kecerahan IS NULL OR kecerahan BETWEEN 0 AND 100"),
         CheckConstraint("suhu IS NULL OR suhu BETWEEN 16 AND 30"),

@@ -182,8 +182,8 @@ class RoomDetailRenderMixin:
             info.display = False
         elif jenis == JENIS_LAMPU_TIDUR:
             btn_param.display = True
-            btn_param.disabled = False
-            btn_param.set_label("[ Atur Kecerahan (0-100%) ]")
+            btn_param.disabled = True
+            btn_param.set_label(f"[ Kecerahan Terkunci ({KECERAHAN_LAMPU_TIDUR}%) ]")
             info.update(
                 Text(
                     f"Kecerahan terkunci di {KECERAHAN_LAMPU_TIDUR}%",

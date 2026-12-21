@@ -225,7 +225,7 @@ erDiagram
 
 ---
 
-## (d) Daftar Fitur dan Tangkapan Layar
+## (d) Daftar Fitur 
 
 ### Daftar Fitur Utama
 1. **Manajemen Ruangan (CRUD)**: Membuat ruangan baru, melihat daftar ruangan beserta ringkasan jumlah perangkat aktif dan indikator CCTV merekam, mengubah nama ruangan, serta menghapus ruangan (beserta perangkat di dalamnya secara *cascade*).
@@ -233,19 +233,6 @@ erDiagram
 3. **Kontrol Daya & Parameter Perangkat**: Menyalakan/mematikan perangkat (`t`), mengubah kecerahan lampu (`0–100%`, sedangkan `LampuTidur` terkunci di `20%`), mengubah suhu AC (`16–30°C`), mengatur timer CCTV (`HH:MM`), dan mengaktifkan/menghentikan perekaman CCTV (`r`, otomatis berhenti saat daya dimatikan).
 4. **Pindah Perangkat Antar-Ruangan**: Memindahkan perangkat dari satu ruangan ke ruangan lain (`m`) langsung tersimpan ke MySQL.
 5. **Log Aktivitas & Penanganan Error**: Menampilkan riwayat aktivitas dari tabel `log_aktivitas`, membersihkan log (`c`), serta menampilkan error validasi (*custom exception*) langsung sebagai notifikasi dan baris merah di panel log tanpa menghentikan aplikasi.
-
-### Tangkapan Layar
-
-> *Catatan: Simpan gambar tangkapan layar aplikasi ke folder `screenshots/` dengan nama file berikut agar tampil otomatis di GitHub.*
-
-1. **Layar Awal (`StartScreen`)**  
-   ![Layar Awal TUI](screenshots/start_screen.png)
-2. **Daftar Ruangan (`RoomListScreen`)**  
-   ![Daftar Ruangan](screenshots/room_list.png)
-3. **Detail & Kontrol Perangkat (`RoomDetailScreen`)**  
-   ![Detail Ruangan](screenshots/room_detail.png)
-4. **Modal Tambah / Kontrol Perangkat & Validasi Error**  
-   ![Modal Tambah Perangkat](screenshots/modal_device.png)
 
 ---
 
